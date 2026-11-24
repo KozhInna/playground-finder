@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/KozhInna/playground-finder/internal/config"
 	"github.com/KozhInna/playground-finder/internal/db"
@@ -36,9 +37,17 @@ func main() {
 	// Router with the default logger and panic recovery middleware
 	r := gin.Default()
 
-	// Liveness check of the server
+	// DB health check on each request
 	r.GET("/health", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{"status": "ok"})
+		pingCtx, cancel := context.WithTimeout(c.Request.Context(), 3*time.Second)
+		defer cancel()
+
+		if err := pool.Ping(pingCtx); err != nil {
+			c.Error(err)
+			c.JSON(http.StatusServiceUnavailable, gin.H{"db": "down"})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"db": "ok"})
 	})
 
 	// Start the server (blocks until it stops)
